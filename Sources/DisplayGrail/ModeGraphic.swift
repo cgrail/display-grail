@@ -1,52 +1,74 @@
 import AppKit
 import DisplayCore
 
+/// All menu icons are centered in this width. The space on the right keeps them away from the titles.
+private let iconWidth: CGFloat = 52
+private let titleGap: CGFloat = 6
+
 extension DisplayMode {
-    /// A picture of the external display and the MacBook as they look in this mode.
+    /// A picture of the displays that are on in this mode. Screens with the same color show the same desktop.
     var graphic: NSImage {
-        let image = NSImage(size: NSSize(width: 70, height: 38), flipped: false) { _ in
-            drawExternalDisplay(desktop: self == .mirror ? .macBook : .external)
-            drawMacBook(desktop: self == .externalOnly ? .off : .macBook)
-            return true
-        }
-        // The menu title already says the same to VoiceOver.
-        image.accessibilityDescription = ""
-        return image
-    }
-}
-
-private enum Desktop {
-    case external, macBook, off
-
-    var colors: [NSColor] {
-        switch self {
-        case .external: [.systemTeal, .systemGreen]
-        case .macBook: [.systemOrange, .systemPink]
-        case .off: [NSColor(white: 0.18, alpha: 1), NSColor(white: 0.1, alpha: 1)]
+        menuIcon(height: 42) {
+            switch self {
+            case .both:
+                drawExternalDisplay(x: 0, color: .systemBlue, behindMacBook: true)
+                drawMacBook(color: .systemOrange)
+            case .externalOnly:
+                drawExternalDisplay(x: 4, color: .systemBlue, behindMacBook: false)
+            case .mirror:
+                drawExternalDisplay(x: 0, color: .systemOrange, behindMacBook: true)
+                drawMacBook(color: .systemOrange)
+            }
         }
     }
 }
 
-private func drawExternalDisplay(desktop: Desktop) {
-    fill(NSRect(x: 19, y: 4, width: 4, height: 7), radius: 0)
-    fill(NSRect(x: 13, y: 3, width: 16, height: 2), radius: 1)
-    drawScreen(NSRect(x: 1, y: 10, width: 40, height: 25), desktop: desktop)
+func menuSymbol(_ name: String) -> NSImage? {
+    guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+        .withSymbolConfiguration(.init(pointSize: 18, weight: .regular)) else { return nil }
+    let (size, height) = (symbol.size, CGFloat(32))
+    let image = menuIcon(height: height) {
+        symbol.draw(in: NSRect(
+            x: (iconWidth - size.width) / 2, y: (height - size.height) / 2, width: size.width, height: size.height))
+    }
+    image.isTemplate = true
+    return image
 }
 
-private func drawMacBook(desktop: Desktop) {
-    drawScreen(NSRect(x: 47, y: 5, width: 19, height: 14), desktop: desktop)
-    fill(NSRect(x: 44, y: 3, width: 25, height: 2.5), radius: 1.25)
+private func menuIcon(height: CGFloat, draw: @escaping () -> Void) -> NSImage {
+    let image = NSImage(size: NSSize(width: iconWidth + titleGap, height: height), flipped: false) { _ in
+        draw()
+        return true
+    }
+    // The menu title already says the same to VoiceOver.
+    image.accessibilityDescription = ""
+    return image
 }
 
-private func drawScreen(_ frame: NSRect, desktop: Desktop) {
-    fill(frame, radius: 2.5)
-    let screen = frame.insetBy(dx: 1.5, dy: 1.5)
-    NSGradient(colors: desktop.colors)?.draw(in: NSBezierPath(roundedRect: screen, xRadius: 1.5, yRadius: 1.5), angle: -45)
-    guard desktop != .off else { return }
-    // A small window, so that two equal screens look like a copy.
-    let window = screen.insetBy(dx: screen.width * 0.25, dy: screen.height * 0.25)
-    NSColor.white.withAlphaComponent(0.85).setFill()
-    NSBezierPath(roundedRect: window, xRadius: 1, yRadius: 1).fill()
+private func drawExternalDisplay(x: CGFloat, color: NSColor, behindMacBook: Bool) {
+    NSGraphicsContext.saveGraphicsState()
+    defer { NSGraphicsContext.restoreGraphicsState() }
+    if behindMacBook {
+        // Leaves a clear edge around the MacBook on every menu background.
+        let visible = NSBezierPath(rect: NSRect(x: 0, y: 0, width: iconWidth, height: 42))
+        visible.appendRoundedRect(NSRect(x: 23, y: 0, width: 40, height: 22), xRadius: 4, yRadius: 4)
+        visible.windingRule = .evenOdd
+        visible.addClip()
+    }
+    fill(NSRect(x: x + 19, y: 5, width: 6, height: 7), radius: 0)
+    fill(NSRect(x: x + 13, y: 3, width: 18, height: 2.5), radius: 1.25)
+    drawScreen(NSRect(x: x, y: 11, width: 44, height: 28), color: color)
+}
+
+private func drawMacBook(color: NSColor) {
+    drawScreen(NSRect(x: 27, y: 4.5, width: 22, height: 15), color: color)
+    fill(NSRect(x: 24, y: 3, width: 28, height: 2.5), radius: 1.25)
+}
+
+private func drawScreen(_ frame: NSRect, color: NSColor) {
+    fill(frame, radius: 3.5)
+    color.setFill()
+    NSBezierPath(roundedRect: frame.insetBy(dx: 1.5, dy: 1.5), xRadius: 2, yRadius: 2).fill()
 }
 
 /// Draws a part of the case. Middle gray is visible on light, dark and selected menu rows.

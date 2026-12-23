@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem.button?.image = NSImage(systemSymbolName: "display.2", accessibilityDescription: "Display Grail")
         let menu = NSMenu()
+        menu.font = .menuFont(ofSize: 16)
         menu.autoenablesItems = false
         menu.delegate = self
         statusItem.menu = menu
@@ -48,9 +49,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         let settings = NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
         settings.target = self
+        settings.image = menuSymbol("gearshape")
         menu.addItem(settings)
-        menu.addItem(
-            withTitle: "Quit Display Grail", action: #selector(NSApplication.terminate), keyEquivalent: "q")
+        let quit = NSMenuItem(
+            title: "Quit Display Grail", action: #selector(NSApplication.terminate), keyEquivalent: "q")
+        quit.image = menuSymbol("power")
+        menu.addItem(quit)
+        // macOS 27 hides menu images by default.
+        if #available(macOS 27, *) { menu.items.forEach { $0.preferredImageVisibility = .visible } }
     }
 
     @objc private func showSettings() {
