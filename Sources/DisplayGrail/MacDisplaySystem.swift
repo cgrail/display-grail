@@ -1,6 +1,5 @@
-import CoreGraphics
+import AppKit
 import DisplayCore
-import Foundation
 
 struct MacDisplayError: LocalizedError {
     let code: CGError
@@ -21,10 +20,15 @@ struct MacDisplaySystem: DisplaySystem {
         var ids = [CGDirectDisplayID](repeating: 0, count: 16)
         var count: UInt32 = 0
         guard CGGetOnlineDisplayList(UInt32(ids.count), &ids, &count) == .success else { return [] }
+        let screenNumber = NSDeviceDescriptionKey("NSScreenNumber")
         return ids.prefix(Int(count)).map { id in
             let source = CGDisplayMirrorsDisplay(id)
             return Display(
-                id: id, isBuiltIn: CGDisplayIsBuiltin(id) != 0,
+                id: id,
+                // shortcut: two equal monitors without a serial number share one setting, add the port if that matters.
+                stableID: "\(CGDisplayVendorNumber(id))-\(CGDisplayModelNumber(id))-\(CGDisplaySerialNumber(id))",
+                name: NSScreen.screens.first { $0.deviceDescription[screenNumber] as? CGDirectDisplayID == id }?.localizedName,
+                isBuiltIn: CGDisplayIsBuiltin(id) != 0,
                 mirrors: source == kCGNullDirectDisplay ? nil : source,
                 origin: CGDisplayBounds(id).origin, mode: CGDisplayCopyDisplayMode(id))
         }

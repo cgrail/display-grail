@@ -1,7 +1,12 @@
 import CoreGraphics
 
 public struct Display {
+    /// macOS can change this number each time the display connects.
     public let id: CGDirectDisplayID
+    /// Stays the same for one monitor after a reconnect or a restart.
+    public let stableID: String
+    /// `nil` if macOS does not give a name, for example while the display is mirrored.
+    public let name: String?
     public let isBuiltIn: Bool
     /// The display that this display copies, if it is mirrored.
     public var mirrors: CGDirectDisplayID?
@@ -9,10 +14,12 @@ public struct Display {
     public var mode: CGDisplayMode?
 
     public init(
-        id: CGDirectDisplayID, isBuiltIn: Bool, mirrors: CGDirectDisplayID? = nil,
-        origin: CGPoint, mode: CGDisplayMode? = nil
+        id: CGDirectDisplayID, stableID: String, name: String? = nil, isBuiltIn: Bool,
+        mirrors: CGDirectDisplayID? = nil, origin: CGPoint, mode: CGDisplayMode? = nil
     ) {
         self.id = id
+        self.stableID = stableID
+        self.name = name
         self.isBuiltIn = isBuiltIn
         self.mirrors = mirrors
         self.origin = origin

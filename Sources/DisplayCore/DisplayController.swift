@@ -1,8 +1,9 @@
 import CoreGraphics
 import Foundation
 
-public enum DisplayMode: Int, CaseIterable {
-    case both, externalOnly, mirror
+public enum DisplayMode: Int, CaseIterable, Sendable {
+    // The app saves these numbers for each monitor. Do not change them.
+    case both = 0, externalOnly = 1, mirror = 2
 }
 
 public enum DisplayError: LocalizedError {
@@ -20,6 +21,7 @@ public enum DisplayError: LocalizedError {
 public final class DisplayController {
     static let disabledKey = "disabledBuiltInDisplayID"
 
+    public let saved: SavedDisplays
     private let system: any DisplaySystem
     private let defaults: UserDefaults
     private let timeout: Duration
@@ -27,12 +29,17 @@ public final class DisplayController {
     /// The arrangement to go back to after mirror or external-only mode.
     private var layout: [Display] = []
     /// The external displays that were on when the MacBook display was turned off.
-    private var neededExternals: Set<CGDirectDisplayID> = []
+    private var neededExternals: Set<String> = []
+    /// The external displays that already got their mode since they connected.
+    private var handledExternals: Set<String> = []
 
     public init(system: any DisplaySystem, defaults: UserDefaults = .standard, timeout: Duration = .seconds(5)) {
         self.system = system
         self.defaults = defaults
+        saved = SavedDisplays(defaults: defaults)
         self.timeout = timeout
+        // At the start, only a display with a saved mode gets its mode. Other connected displays stay as they are.
+        handledExternals = externalIDs.subtracting(saved.modes.keys)
     }
 
     /// Saved to disk because macOS does not list a disabled display, so a restarted app could not find it.
@@ -44,6 +51,16 @@ public final class DisplayController {
     private var builtIn: Display? { system.onlineDisplays().first(where: \.isBuiltIn) }
     private var externals: [Display] { system.onlineDisplays().filter { !$0.isBuiltIn } }
 
+    private var externalIDs: Set<String> { Set(externals.map(\.stableID)) }
+
+    /// All saved and connected external displays. Connected displays come first.
+    public var rememberedDisplays: [RememberedDisplay] {
+        let (names, modes, connected) = (saved.names, saved.modes, externalIDs)
+        return connected.union(names.keys).union(modes.keys)
+            .map { RememberedDisplay(id: $0, name: names[$0], mode: modes[$0], isConnected: connected.contains($0)) }
+            .sorted { ($0.isConnected ? 0 : 1, $0.name ?? "", $0.id) < ($1.isConnected ? 0 : 1, $1.name ?? "", $1.id) }
+    }
+
     public var currentMode: DisplayMode {
         guard let builtIn else { return disabledID == nil ? .both : .externalOnly }
         return externals.contains { $0.mirrors == builtIn.id } ? .mirror : .both
@@ -54,7 +71,13 @@ public final class DisplayController {
         return mode == .both || !externals.isEmpty
     }
 
+    /// Changes the mode and saves it for each connected external display.
     public func select(_ mode: DisplayMode) async throws {
+        try await change(to: mode)
+        for id in externalIDs { saved.setMode(mode, for: id) }
+    }
+
+    private func change(to mode: DisplayMode) async throws {
         guard isAvailable(mode) else { throw DisplayError.unavailable }
         isBusy = true
         defer { isBusy = false }
@@ -65,7 +88,10 @@ public final class DisplayController {
 
         let wasDisabled = builtIn == nil
         if wasDisabled {
-            if mode == .externalOnly { return }
+            if mode == .externalOnly {
+                neededExternals = externalIDs
+                return
+            }
             restoreBuiltIn()
             try await waitForBuiltIn()
             disabledID = nil
@@ -82,7 +108,7 @@ public final class DisplayController {
             try system.apply(
                 [.place(builtIn.id, at: .zero, mode: nil)] + externals.map { .mirror($0.id, of: builtIn.id) })
         } else {
-            neededExternals = Set(externals.map(\.id))
+            neededExternals = externalIDs
             disabledID = builtIn.id
             try system.apply([.setEnabled(builtIn.id, false)])
         }
@@ -90,11 +116,26 @@ public final class DisplayController {
 
     /// Turns the MacBook display on again if no external display from external-only mode is left.
     /// After a crash `neededExternals` is empty, so the next start also turns the display on.
-    public func checkExternalDisplays() {
-        guard !isBusy, disabledID != nil,
-            neededExternals.isDisjoint(with: externals.map(\.id))
-        else { return }
-        if builtIn == nil { restoreBuiltIn() } else { disabledID = nil }
+    /// Sets the saved mode for an external display that was plugged in, or the mode for new displays.
+    public func checkExternalDisplays() async throws {
+        guard !isBusy else { return }
+        let connected = externalIDs
+        handledExternals.formIntersection(connected)
+        if disabledID != nil, neededExternals.isDisjoint(with: connected) {
+            guard builtIn != nil else { return restoreBuiltIn() }
+            disabledID = nil
+        }
+
+        for display in externals {
+            if let name = display.name { saved.setName(name, for: display.stableID) }
+        }
+
+        // With the lid closed no mode is available. The display then gets its mode when the lid opens.
+        let added = connected.subtracting(handledExternals)
+        guard !added.isEmpty, isAvailable(.mirror) else { return }
+        handledExternals.formUnion(added)
+        let modes = saved.modes
+        try await change(to: added.sorted().compactMap { modes[$0] }.first ?? saved.newDisplayMode)
     }
 
     /// Turns the MacBook display on if this app turned it off. The saved ID stays until the display is on.

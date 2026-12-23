@@ -7,8 +7,8 @@ import Testing
 @MainActor
 final class FakeSystem: DisplaySystem {
     var displays = [
-        Display(id: 1, isBuiltIn: true, origin: CGPoint(x: 700, y: 1269)),
-        Display(id: 2, isBuiltIn: false, origin: .zero),
+        Display(id: 1, stableID: "macbook", isBuiltIn: true, origin: CGPoint(x: 700, y: 1269)),
+        Display(id: 2, stableID: "dell", name: "Dell", isBuiltIn: false, origin: .zero),
     ]
     var disabled: [Display] = []
     var ignoresEnable = false
@@ -21,7 +21,7 @@ final class FakeSystem: DisplaySystem {
             case .setEnabled(let id, true):
                 if ignoresEnable { continue }
                 displays += disabled.filter { $0.id == id }.map {
-                    Display(id: $0.id, isBuiltIn: $0.isBuiltIn, origin: CGPoint(x: -99, y: 0))
+                    Display(id: $0.id, stableID: $0.stableID, isBuiltIn: $0.isBuiltIn, origin: CGPoint(x: -99, y: 0))
                 }
                 disabled.removeAll { $0.id == id }
             case .setEnabled(let id, false):
@@ -47,7 +47,7 @@ final class DisplayControllerTests {
     let system = FakeSystem()
     let suite = "DisplayControllerTests-\(UUID().uuidString)"
     let defaults: UserDefaults
-    let controller: DisplayController
+    var controller: DisplayController
 
     init() {
         defaults = UserDefaults(suiteName: suite)!
@@ -90,13 +90,13 @@ final class DisplayControllerTests {
 
     @Test func unplugTurnsTheBuiltInDisplayOn() async throws {
         try await controller.select(.externalOnly)
-        controller.checkExternalDisplays()
+        try await controller.checkExternalDisplays()
         #expect(system.displays.map(\.id) == [2])
         // macOS can add a placeholder display when no real display is left.
-        system.displays = [Display(id: 99, isBuiltIn: false, origin: .zero)]
-        controller.checkExternalDisplays()
+        system.displays = [Display(id: 99, stableID: "placeholder", isBuiltIn: false, origin: .zero)]
+        try await controller.checkExternalDisplays()
         #expect(system.display(1) != nil)
-        controller.checkExternalDisplays()
+        try await controller.checkExternalDisplays()
         #expect(defaults.object(forKey: DisplayController.disabledKey) == nil)
     }
 
@@ -104,22 +104,22 @@ final class DisplayControllerTests {
         try await controller.select(.externalOnly)
         system.displays = []
         system.ignoresEnable = true
-        controller.checkExternalDisplays()
+        try await controller.checkExternalDisplays()
         #expect(system.displays.isEmpty)
         system.ignoresEnable = false
-        controller.checkExternalDisplays()
+        try await controller.checkExternalDisplays()
         #expect(system.display(1) != nil)
     }
 
     @Test func startAfterACrashTurnsTheBuiltInDisplayOn() async throws {
         try await controller.select(.externalOnly)
-        DisplayController(system: system, defaults: defaults).checkExternalDisplays()
+        try await DisplayController(system: system, defaults: defaults).checkExternalDisplays()
         #expect(system.display(1) != nil)
     }
 
-    @Test func builtInDisplayOffForAnotherReasonStaysOff() {
+    @Test func builtInDisplayOffForAnotherReasonStaysOff() async throws {
         system.displays.removeFirst()
-        controller.checkExternalDisplays()
+        try await controller.checkExternalDisplays()
         controller.restoreBuiltIn()
         #expect(system.displays.map(\.id) == [2])
         #expect(!controller.isAvailable(.both))
@@ -137,6 +137,85 @@ final class DisplayControllerTests {
         system.ignoresEnable = true
         await #expect(throws: DisplayError.timeout) { try await self.controller.select(.both) }
         #expect(controller.isAvailable(.both))
+        #expect(controller.currentMode == .externalOnly)
+    }
+
+    /// Each connection gets a new `id`, as macOS can do.
+    private func plugIn(_ stableID: String, id: CGDirectDisplayID) async throws {
+        system.displays.append(Display(id: id, stableID: stableID, isBuiltIn: false, origin: .zero))
+        try await controller.checkExternalDisplays()
+    }
+
+    /// Two checks: the first turns the MacBook display on, the second sees that it is on.
+    private func unplugAll() async throws {
+        system.displays.removeAll { !$0.isBuiltIn }
+        try await controller.checkExternalDisplays()
+        try await controller.checkExternalDisplays()
+    }
+
+    @Test func aNewExternalDisplayGetsMirrorMode() async throws {
+        try await unplugAll()
+        try await plugIn("projector", id: 5)
+        #expect(controller.currentMode == .mirror)
+        #expect(system.display(5)?.mirrors == 1)
+    }
+
+    @Test(arguments: DisplayMode.allCases)
+    func aKnownExternalDisplayGetsItsSavedMode(mode: DisplayMode) async throws {
+        try await controller.select(mode)
+        try await unplugAll()
+        #expect(system.displays.map(\.id) == [1])
+        try await plugIn("dell", id: 7)
+        #expect(controller.currentMode == mode)
+    }
+
+    @Test func eachExternalDisplayKeepsItsOwnModeAfterARestart() async throws {
+        try await controller.select(.externalOnly)
+        try await unplugAll()
+        try await plugIn("projector", id: 5)
+        try await controller.select(.both)
+        try await unplugAll()
+        controller = DisplayController(system: system, defaults: defaults)
+        try await plugIn("projector", id: 6)
+        #expect(controller.currentMode == .both)
+        try await unplugAll()
+        try await plugIn("dell", id: 7)
+        #expect(controller.currentMode == .externalOnly)
+    }
+
+    @Test func aStartDoesNotChangeADisplayWithoutASavedMode() async throws {
+        try await controller.checkExternalDisplays()
+        #expect(controller.currentMode == .both)
+    }
+
+    @Test func aStartSetsTheSavedModeOfAConnectedDisplay() async throws {
+        controller.saved.setMode(.externalOnly, for: "dell")
+        controller = DisplayController(system: system, defaults: defaults)
+        try await controller.checkExternalDisplays()
+        #expect(controller.currentMode == .externalOnly)
+    }
+
+    @Test func aDisplayPluggedInWithTheLidClosedGetsItsModeWhenTheLidOpens() async throws {
+        try await unplugAll()
+        let macBook = system.displays.removeFirst()
+        try await plugIn("projector", id: 5)
+        #expect(system.display(5)?.mirrors == nil)
+        system.displays.append(macBook)
+        try await controller.checkExternalDisplays()
+        #expect(controller.currentMode == .mirror)
+    }
+
+    @Test func externalOnlyStaysOnWhenOneOfTwoExternalDisplaysGoes() async throws {
+        try await controller.select(.externalOnly)
+        try await plugIn("projector", id: 5)
+        try await controller.select(.externalOnly)
+        system.displays.removeAll { $0.id == 5 }
+        try await controller.checkExternalDisplays()
+        #expect(controller.currentMode == .externalOnly)
+        // The projector now has a saved mode, so the MacBook display stays off when it returns.
+        try await plugIn("projector", id: 6)
+        system.displays.removeAll { $0.id == 2 }
+        try await controller.checkExternalDisplays()
         #expect(controller.currentMode == .externalOnly)
     }
 

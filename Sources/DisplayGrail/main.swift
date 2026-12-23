@@ -1,9 +1,11 @@
 import AppKit
 import DisplayCore
+import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let controller = DisplayController(system: MacDisplaySystem())
+    private var settingsWindow: NSWindow?
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -22,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         timer.tolerance = 1
         RunLoop.main.add(timer, forMode: .common)
         checkDisplays()
+        run { _ in try StartAtLogin.turnOnAfterInstall() }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -35,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let item = NSMenuItem(
                 title: mode.title, action: #selector(selectMode), keyEquivalent: "\(mode.rawValue + 1)")
             item.keyEquivalentModifierMask = []
-            item.image = NSImage(systemSymbolName: mode.symbol, accessibilityDescription: nil)
+            item.image = mode.graphic
             item.target = self
             item.tag = mode.rawValue
             item.state = mode == current ? .on : .off
@@ -43,19 +46,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(item)
         }
         menu.addItem(.separator())
+        let settings = NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
+        settings.target = self
+        menu.addItem(settings)
         menu.addItem(
             withTitle: "Quit Display Grail", action: #selector(NSApplication.terminate), keyEquivalent: "q")
     }
 
+    @objc private func showSettings() {
+        if settingsWindow == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(controller: controller)))
+            window.title = "Display Grail Settings"
+            window.isReleasedWhenClosed = false
+            settingsWindow = window
+        }
+        settingsWindow?.center()
+        NSApp.activate()
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
     @objc private func checkDisplays() {
-        controller.checkExternalDisplays()
+        run { try await $0.checkExternalDisplays() }
     }
 
     @objc private func selectMode(_ item: NSMenuItem) {
         guard let mode = DisplayMode(rawValue: item.tag) else { return }
+        run { try await $0.select(mode) }
+    }
+
+    private func run(_ action: @escaping @MainActor (DisplayController) async throws -> Void) {
         Task {
             do {
-                try await controller.select(mode)
+                try await action(controller)
             } catch {
                 NSApp.activate()
                 NSAlert(error: error).runModal()
@@ -70,14 +92,6 @@ extension DisplayMode {
         case .both: "Both Displays"
         case .externalOnly: "External Display Only"
         case .mirror: "Mirror MacBook to External Display"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .both: "display.2"
-        case .externalOnly: "display"
-        case .mirror: "rectangle.on.rectangle"
         }
     }
 }
