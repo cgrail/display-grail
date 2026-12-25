@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.0
 
+- Select a display mode from the menu bar: both displays, external display only, or mirror the MacBook display to the external display.
+- The MacBook display turns on again when you unplug the external display or quit the app.
 - The app has an icon.
 - The app runs in the macOS App Sandbox.
 - The app starts at login. You can turn this off in the settings.
@@ -11,8 +13,3 @@
 - The menu has bigger rows and text, and icons for the settings and quit items.
 - A new external display starts in mirror mode, with the MacBook display as the main display.
 - The app remembers the mode for each external display and sets it when you plug the display in again or start the app.
-
-## 1.0
-
-- Select a display mode from the menu bar: both displays, external display only, or mirror the MacBook display to the external display.
-- The MacBook display turns on again when you unplug the external display or quit the app.
