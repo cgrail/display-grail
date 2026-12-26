@@ -63,3 +63,4 @@ fastlane/test_output
 
 # The output of make
 DerivedData/
+.DS_Store
