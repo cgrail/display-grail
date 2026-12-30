@@ -29,6 +29,9 @@ When you go back to both displays, your displays return to the positions and res
 NO BLACK SCREEN
 If you unplug the external display, your MacBook display turns on again by itself. It also turns on when you quit the app.
 
+HIDE THE NOTCH
+If your MacBook has a notch, select Hide Notch in the menu. The picture then starts below the notch, and the app remembers your choice.
+
 ALL DISPLAYS IN ONE LIST
 The settings show every display the app remembers. Change its mode for the next time you connect it, or forget a display you no longer use.
 
@@ -73,6 +76,9 @@ Wechselst du zurück zu beiden Displays, haben sie wieder die Positionen und Auf
 
 KEIN SCHWARZER BILDSCHIRM
 Ziehst du das externe Display ab, geht dein MacBook-Display von selbst wieder an. Auch wenn du die App beendest, geht es wieder an.
+
+NOTCH AUSBLENDEN
+Hat dein MacBook eine Notch, wähl im Menü Hide Notch. Das Bild beginnt dann unter der Notch, und die App merkt sich deine Wahl.
 
 ALLE DISPLAYS IN EINER LISTE
 Die Einstellungen zeigen jedes Display, das sich die App gemerkt hat. Ändere den Modus für das nächste Anschließen, oder entferne ein Display, das du nicht mehr benutzt.

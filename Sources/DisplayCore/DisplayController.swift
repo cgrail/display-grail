@@ -32,6 +32,8 @@ public final class DisplayController {
     private var neededExternals: Set<String> = []
     /// The external displays that already got their mode since they connected.
     private var handledExternals: Set<String> = []
+    /// The last size that `keepNotchHidden` tried to set. Stops endless tries if macOS does not keep it.
+    private var triedSize: CGSize?
 
     public init(system: any DisplaySystem, defaults: UserDefaults = .standard, timeout: Duration = .seconds(5)) {
         self.system = system
@@ -119,6 +121,7 @@ public final class DisplayController {
     /// Sets the saved mode for an external display that was plugged in, or the mode for new displays.
     public func checkExternalDisplays() async throws {
         guard !isBusy else { return }
+        if saved.hidesNotch { keepNotchHidden() }
         let connected = externalIDs
         handledExternals.formIntersection(connected)
         if disabledID != nil, neededExternals.isDisjoint(with: connected) {
@@ -136,6 +139,44 @@ public final class DisplayController {
         handledExternals.formUnion(added)
         let modes = saved.modes
         try await change(to: added.sorted().compactMap { modes[$0] }.first ?? saved.newDisplayMode)
+    }
+
+    /// `false` if the MacBook display is off or has no notch.
+    public var canHideNotch: Bool {
+        !isBusy && (notchPartner(hidden: true) != nil || notchPartner(hidden: false) != nil)
+    }
+
+    /// Moves the picture below the notch, or uses the full display again. Saves the choice.
+    public func setNotchHidden(_ isHidden: Bool) throws {
+        guard !isBusy, let builtIn else { throw DisplayError.unavailable }
+        if let mode = notchPartner(hidden: isHidden) {
+            try system.apply([.place(builtIn.id, at: builtIn.origin, mode: mode)])
+        }
+        // Without this, the next change to both displays brings the old size back.
+        let modes = system.modes(of: builtIn.id)
+        for index in layout.indices where layout[index].isBuiltIn {
+            if let mode = layout[index].mode?.partner(notchHidden: isHidden, in: modes) { layout[index].mode = mode }
+        }
+        triedSize = nil
+        saved.hidesNotch = isHidden
+    }
+
+    private func notchPartner(hidden: Bool) -> ScreenMode? {
+        guard let builtIn else { return nil }
+        return builtIn.mode?.partner(notchHidden: hidden, in: system.modes(of: builtIn.id))
+    }
+
+    /// macOS brings the notch area back after a restart, and can do so when a display connects.
+    private func keepNotchHidden() {
+        guard let builtIn else { return }
+        guard let mode = notchPartner(hidden: true) else {
+            triedSize = nil
+            return
+        }
+        let size = CGSize(width: mode.width, height: mode.height)
+        guard size != triedSize else { return }
+        triedSize = size
+        try? system.apply([.place(builtIn.id, at: builtIn.origin, mode: mode)])
     }
 
     /// Turns the MacBook display on if this app turned it off. The saved ID stays until the display is on.

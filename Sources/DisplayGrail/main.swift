@@ -47,6 +47,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(item)
         }
         menu.addItem(.separator())
+        if controller.canHideNotch {
+            let notch = NSMenuItem(title: "Hide Notch", action: #selector(toggleNotch), keyEquivalent: "")
+            notch.target = self
+            notch.image = menuSymbol("menubar.rectangle")
+            notch.state = controller.saved.hidesNotch ? .on : .off
+            menu.addItem(notch)
+        }
         let settings = NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
         settings.target = self
         settings.image = menuSymbol("gearshape")
@@ -78,6 +85,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func selectMode(_ item: NSMenuItem) {
         guard let mode = DisplayMode(rawValue: item.tag) else { return }
         run { try await $0.select(mode) }
+    }
+
+    @objc private func toggleNotch() {
+        run { try $0.setNotchHidden(!$0.saved.hidesNotch) }
     }
 
     private func run(_ action: @escaping @MainActor (DisplayController) async throws -> Void) {

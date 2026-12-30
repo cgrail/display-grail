@@ -11,11 +11,11 @@ public struct Display {
     /// The display that this display copies, if it is mirrored.
     public var mirrors: CGDirectDisplayID?
     public var origin: CGPoint
-    public var mode: CGDisplayMode?
+    public var mode: ScreenMode?
 
     public init(
         id: CGDirectDisplayID, stableID: String, name: String? = nil, isBuiltIn: Bool,
-        mirrors: CGDirectDisplayID? = nil, origin: CGPoint, mode: CGDisplayMode? = nil
+        mirrors: CGDirectDisplayID? = nil, origin: CGPoint, mode: ScreenMode? = nil
     ) {
         self.id = id
         self.stableID = stableID
@@ -30,13 +30,15 @@ public struct Display {
 public enum DisplayChange {
     case setEnabled(CGDirectDisplayID, Bool)
     case mirror(CGDirectDisplayID, of: CGDirectDisplayID?)
-    case place(CGDirectDisplayID, at: CGPoint, mode: CGDisplayMode?)
+    case place(CGDirectDisplayID, at: CGPoint, mode: ScreenMode?)
 }
 
 @MainActor
 public protocol DisplaySystem {
     /// All connected displays that are turned on, mirrored displays included.
     func onlineDisplays() -> [Display]
+    /// All modes that the display can use.
+    func modes(of id: CGDirectDisplayID) -> [ScreenMode]
     /// Applies all changes together, or none of them.
     func apply(_ changes: [DisplayChange]) throws
 }

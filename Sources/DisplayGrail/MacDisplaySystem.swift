@@ -30,8 +30,15 @@ struct MacDisplaySystem: DisplaySystem {
                 name: NSScreen.screens.first { $0.deviceDescription[screenNumber] as? CGDirectDisplayID == id }?.localizedName,
                 isBuiltIn: CGDisplayIsBuiltin(id) != 0,
                 mirrors: source == kCGNullDirectDisplay ? nil : source,
-                origin: CGDisplayBounds(id).origin, mode: CGDisplayCopyDisplayMode(id))
+                origin: CGDisplayBounds(id).origin, mode: CGDisplayCopyDisplayMode(id).map(ScreenMode.init))
         }
+    }
+
+    func modes(of id: CGDirectDisplayID) -> [ScreenMode] {
+        // Without this option, macOS leaves out some of the sharp (Retina) modes.
+        let options = [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary
+        let modes = CGDisplayCopyAllDisplayModes(id, options) as? [CGDisplayMode] ?? []
+        return modes.filter { $0.isUsableForDesktopGUI() }.map(ScreenMode.init)
     }
 
     func apply(_ changes: [DisplayChange]) throws {
@@ -56,7 +63,7 @@ struct MacDisplaySystem: DisplaySystem {
         case .mirror(let id, let source):
             try check(CGConfigureDisplayMirrorOfDisplay(config, id, source ?? kCGNullDirectDisplay))
         case .place(let id, let origin, let mode):
-            if let mode { try check(CGConfigureDisplayWithDisplayMode(config, id, mode, nil)) }
+            if let mode = mode?.native { try check(CGConfigureDisplayWithDisplayMode(config, id, mode, nil)) }
             try check(CGConfigureDisplayOrigin(config, id, Int32(origin.x), Int32(origin.y)))
         }
     }

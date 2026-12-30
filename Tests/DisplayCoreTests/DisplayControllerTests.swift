@@ -12,8 +12,12 @@ final class FakeSystem: DisplaySystem {
     ]
     var disabled: [Display] = []
     var ignoresEnable = false
+    var ignoresMode = false
+    var modes: [ScreenMode] = []
+    var placeCount = 0
 
     func onlineDisplays() -> [Display] { displays }
+    func modes(of id: CGDirectDisplayID) -> [ScreenMode] { modes }
 
     func apply(_ changes: [DisplayChange]) throws {
         for change in changes {
@@ -29,8 +33,12 @@ final class FakeSystem: DisplaySystem {
                 displays.removeAll { $0.id == id }
             case .mirror(let id, let source):
                 update(id) { $0.mirrors = source }
-            case .place(let id, let origin, _):
-                update(id) { $0.origin = origin }
+            case .place(let id, let origin, let mode):
+                placeCount += 1
+                update(id) {
+                    $0.origin = origin
+                    if let mode, !ignoresMode { $0.mode = mode }
+                }
             }
         }
     }

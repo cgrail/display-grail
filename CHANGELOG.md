@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Hide the notch of the MacBook display from the menu. The picture then starts below the notch, and the app keeps this choice after a restart.
+
 ## 1.0
 
 - Select a display mode from the menu bar: both displays, external display only, or mirror the MacBook display to the external display.
