@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let controller = DisplayController(system: MacDisplaySystem())
+    private let updater = Updater.isSandboxed ? nil : Updater()
     private var settingsWindow: NSWindow?
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 
@@ -25,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         timer.tolerance = 1
         RunLoop.main.add(timer, forMode: .common)
         checkDisplays()
+        updater?.start()
         run { _ in try StartAtLogin.turnOnAfterInstall() }
     }
 
@@ -58,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.target = self
         settings.image = menuSymbol("gearshape")
         menu.addItem(settings)
+        if let updater { menu.addItem(updater.menuItem) }
         let quit = NSMenuItem(
             title: "Quit Display Grail", action: #selector(NSApplication.terminate), keyEquivalent: "q")
         quit.image = menuSymbol("power")
@@ -113,6 +116,8 @@ extension DisplayMode {
     }
 }
 
+// Before the app delegate, which reads the settings.
+if !Updater.isSandboxed { SandboxSettings.move() }
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate

@@ -42,3 +42,11 @@ The script publishes the version in the Xcode project. If that version is releas
 The next version is the newest one in `CHANGELOG.md`. If that one is released too, the script raises the middle number, like 1.1 to 1.2.
 
 The link <https://github.com/cgrail/display-grail/releases/latest/download/DisplayGrail.dmg> always gives the newest release. Keep the file name `DisplayGrail.dmg`.
+
+### Updates in the app
+
+The app installs new releases itself (`AppUpdate`). It accepts only an app with the bundle ID and the Developer ID of the team. If you change one of these, the tag format (`v1.2`) or the name of the dmg, installed apps do not get the release.
+
+`scripts/make-dmg.sh` builds the app without the App Sandbox, because an app in the sandbox cannot replace itself. A build from Xcode keeps the sandbox for the App Store, and has no updates.
+
+To try an update, set `MARKETING_VERSION` to a version before the newest release, run `make dmg`, and install the app of the dmg. Then set the version back.

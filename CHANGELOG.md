@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The app from GitHub updates itself. It looks for a new version at the start and every 6 hours, and downloads it. Select **Update and Restart** in the menu to install it.
+- You can look for a new version with **Check for Updates…** in the menu.
+- The app from GitHub does not run in the macOS App Sandbox anymore, because an app in the sandbox cannot replace itself. It keeps your settings.
+
+## 1.2
+
 - Hide the notch of the MacBook display from the menu. The picture then starts below the notch, and the app keeps this choice after a restart.
 
 ## 1.0

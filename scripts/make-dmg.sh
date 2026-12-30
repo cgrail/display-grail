@@ -55,21 +55,22 @@ case "$mode" in
 esac
 
 # The build has an ad-hoc signature, so it also works without a certificate. The Developer ID replaces it below.
-# Postprocessing leaves out the debugger entitlement, which Apple rejects, and keeps the sandbox.
+# Postprocessing leaves out the debugger entitlement, which Apple rejects.
+# Without the sandbox, the app can update itself. The project keeps the sandbox for the App Store.
 xcodebuild build -quiet -project DisplayGrail.xcodeproj -scheme DisplayGrail -configuration Release \
   -destination 'generic/platform=macOS' -derivedDataPath DerivedData \
-  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= DEPLOYMENT_POSTPROCESSING=YES SKIP_INSTALL=YES
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= DEPLOYMENT_POSTPROCESSING=YES SKIP_INSTALL=YES \
+  ENABLE_APP_SANDBOX=NO
 
 app="DerivedData/Build/Products/Release/Display Grail.app"
 if [ "$signed" = true ]; then
-  # Without its entitlements, the app loses the sandbox.
-  codesign --force --options runtime --timestamp --preserve-metadata=entitlements --sign "$identity" "$app"
+  codesign --force --options runtime --timestamp --sign "$identity" "$app"
 else
   echo "There is no $identity certificate, so macOS blocks the first start of this app on other Macs." >&2
 fi
 codesign --verify --deep --strict "$app"
-if ! grep -q com.apple.security.app-sandbox <<<"$(codesign -d --entitlements - --xml "$app" 2>/dev/null)"; then
-  echo "The app has no sandbox." >&2; exit 1
+if grep -q com.apple.security.app-sandbox <<<"$(codesign -d --entitlements - --xml "$app" 2>/dev/null)"; then
+  echo "The app has the sandbox, so it cannot update itself." >&2; exit 1
 fi
 version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")"
 # No version in the name, so releases/latest/download/DisplayGrail.dmg always gives the newest release.
